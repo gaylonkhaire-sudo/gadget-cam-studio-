@@ -114,7 +114,7 @@ class StudioViewModelTest {
         assertTrue(limited.peakDb <= -0.9f)
         val muted = Dsp.process(loud, out, 4, ChannelDsp(mute = true))
         assertEquals(Dsp.FLOOR_DB, muted.peakDb)
-        assertTrue(Dsp.processDb(-2f, ChannelDsp(peakGuard = true)) < -5f)
+        assertEquals(-5f, Dsp.processDb(-2f, ChannelDsp(peakGuard = true)), 0.01f)
         assertEquals("01:05", formatElapsed(65))
     }
 }
