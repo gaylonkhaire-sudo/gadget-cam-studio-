@@ -96,6 +96,7 @@ const BASE = { lowcut:0, gate:false, gateTh:-50, noise:false, ai:false, comp:fal
 const P = (cat, desc, o, eq) => ({ cat, desc, s: { ...BASE, ...o, ...eq } });
 const PRESETS = {
   'SM7B Radio':        P('Voice', 'Deep, warm broadcast voice. Built for a clip-on lav like the Lark Max 2.', {lowcut:65, gate:true, gateTh:-50, ai:true, comp:true, compAmt:72, deess:true, deessAmt:50}, E([130,5],[420,-3.5,1.1],[900,-1,1],[4500,4,0.9],[11000,-3])),
+  'SM7B Radio (Elgato)': P('Voice', 'The SM7B Radio sound for a mic coming through Elgato Wave Link. Elgato does the noise cleanup, so the gate and AI cleanup stay off.', {lowcut:65, comp:true, compAmt:72, deess:true, deessAmt:50}, E([130,5],[420,-3.5,1.1],[900,-1,1],[4500,4,0.9],[11000,-3])),
   'Natural Voice':     P('Voice', 'Clean, honest voice with a touch of clarity.', {lowcut:80, gate:true, gateTh:-52, comp:true, compAmt:40, deess:true, deessAmt:35}, E([120,0],[300,-2,1],[800,0],[3500,2,0.9],[11000,2])),
   'YouTube Voiceover': P('Voice', 'Bright, upfront and punchy.', {lowcut:100, gate:true, gateTh:-48, noise:true, comp:true, compAmt:65, deess:true, deessAmt:55}, E([100,1.5],[300,-3.5,1.4],[800,-1,1],[3500,4,0.9],[12000,3.5])),
   'Podcast Crisp':     P('Voice', 'Tight and clear on phone speakers and earbuds.', {lowcut:90, gate:true, gateTh:-50, comp:true, compAmt:60, deess:true, deessAmt:50}, E([120,1],[250,-3,1.2],[900,-1.5,1.2],[4000,3,1],[12000,2.5])),
@@ -107,10 +108,11 @@ const PRESETS = {
 // Bass: an extra low shelf on top of the preset. Radio is the deep FM sound.
 const BASS = { natural: ['Natural', -3], sm7b: ['SM7B', 0], radio: ['Radio', 3] };
 const presetSettings = name => PRESETS[name] ? PRESETS[name].s : PRESETS['Natural Voice'].s;
-const withPreset = (name, extra = {}) => ({ ...presetSettings(name), preset: PRESETS[name] ? name : 'Natural Voice', bass: name === 'SM7B Radio' ? 'radio' : 'sm7b', ...extra });
+const withPreset = (name, extra = {}) => ({ ...presetSettings(name), preset: PRESETS[name] ? name : 'Natural Voice', bass: /^SM7B Radio/.test(name) ? 'radio' : 'sm7b', ...extra });
 const CH_DEFAULT = { gain: 0, mode: 'stereo', rec: 91, mute: false, ...withPreset('Clean (off)') };
 function guessPreset(label) {
   const l = (label || '').toLowerCase();
+  if (/wave ?link|elgato/.test(l)) return 'SM7B Radio (Elgato)';
   if (/lark|hollyland|wireless|lav|dji mic|rode wireless/.test(l)) return 'SM7B Radio';
   if (/camo|iphone|android|phone/.test(l)) return 'Phone mic';
   if (/sony|zv|cam link|elgato|capture|hdmi|usb video|uvc/.test(l)) return 'Camera mic';

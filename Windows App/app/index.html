@@ -626,6 +626,7 @@ const BASE = { lowcut:0, gate:false, gateTh:-50, noise:false, ai:false, comp:fal
 const P = (cat, desc, o, eq) => ({ cat, desc, s: { ...BASE, ...o, ...eq } });
 const PRESETS = {
   'SM7B Radio':        P('Voice', 'Deep, warm broadcast voice. Built for a clip-on lav like the Lark Max 2.', {lowcut:65, gate:true, gateTh:-50, ai:true, comp:true, compAmt:72, deess:true, deessAmt:50}, E([130,5],[420,-3.5,1.1],[900,-1,1],[4500,4,0.9],[11000,-3])),
+  'SM7B Radio (Elgato)': P('Voice', 'The SM7B Radio sound for a mic coming through Elgato Wave Link. Elgato does the noise cleanup, so the gate and AI cleanup stay off.', {lowcut:65, comp:true, compAmt:72, deess:true, deessAmt:50}, E([130,5],[420,-3.5,1.1],[900,-1,1],[4500,4,0.9],[11000,-3])),
   'Natural Voice':     P('Voice', 'Clean, honest voice with a touch of clarity.', {lowcut:80, gate:true, gateTh:-52, comp:true, compAmt:40, deess:true, deessAmt:35}, E([120,0],[300,-2,1],[800,0],[3500,2,0.9],[11000,2])),
   'YouTube Voiceover': P('Voice', 'Bright, upfront and punchy.', {lowcut:100, gate:true, gateTh:-48, noise:true, comp:true, compAmt:65, deess:true, deessAmt:55}, E([100,1.5],[300,-3.5,1.4],[800,-1,1],[3500,4,0.9],[12000,3.5])),
   'Podcast Crisp':     P('Voice', 'Tight and clear on phone speakers and earbuds.', {lowcut:90, gate:true, gateTh:-50, comp:true, compAmt:60, deess:true, deessAmt:50}, E([120,1],[250,-3,1.2],[900,-1.5,1.2],[4000,3,1],[12000,2.5])),
@@ -637,10 +638,11 @@ const PRESETS = {
 // Bass: an extra low shelf on top of the preset. Radio is the deep FM sound.
 const BASS = { natural: ['Natural', -3], sm7b: ['SM7B', 0], radio: ['Radio', 3] };
 const presetSettings = name => PRESETS[name] ? PRESETS[name].s : PRESETS['Natural Voice'].s;
-const withPreset = (name, extra = {}) => ({ ...presetSettings(name), preset: PRESETS[name] ? name : 'Natural Voice', bass: name === 'SM7B Radio' ? 'radio' : 'sm7b', ...extra });
+const withPreset = (name, extra = {}) => ({ ...presetSettings(name), preset: PRESETS[name] ? name : 'Natural Voice', bass: /^SM7B Radio/.test(name) ? 'radio' : 'sm7b', ...extra });
 const CH_DEFAULT = { gain: 0, mode: 'stereo', rec: 91, mute: false, ...withPreset('Clean (off)') };
 function guessPreset(label) {
   const l = (label || '').toLowerCase();
+  if (/wave ?link|elgato/.test(l)) return 'SM7B Radio (Elgato)';
   if (/lark|hollyland|wireless|lav|dji mic|rode wireless/.test(l)) return 'SM7B Radio';
   if (/camo|iphone|android|phone/.test(l)) return 'Phone mic';
   if (/sony|zv|cam link|elgato|capture|hdmi|usb video|uvc/.test(l)) return 'Camera mic';
@@ -1545,7 +1547,7 @@ function renderMics() {
   const el = $('#mics'); el.innerHTML = '';
   audio.channels.forEach(ch => {
     const [l, k] = micStatus(ch);
-    const c = h(`<div class="mic ${selMic() === ch ? 'on' : ''}" data-id="${ch.id}" tabindex="0">${icon('mic')}<b>${esc(ch.name)}</b><em class="good ${k}">${l}</em><small>${esc(ch.s.preset)}${ch.s.preset === 'SM7B Radio' || ch.s.bass !== 'sm7b' ? ' · Bass ' + BASS[ch.s.bass][0] : ''}</small><div class="meter">${'<i></i>'.repeat(18)}</div></div>`);
+    const c = h(`<div class="mic ${selMic() === ch ? 'on' : ''}" data-id="${ch.id}" tabindex="0">${icon('mic')}<b>${esc(ch.name)}</b><em class="good ${k}">${l}</em><small>${esc(ch.s.preset)}${/^SM7B Radio/.test(ch.s.preset) || ch.s.bass !== 'sm7b' ? ' · Bass ' + BASS[ch.s.bass][0] : ''}</small><div class="meter">${'<i></i>'.repeat(18)}</div></div>`);
     c.onclick = () => select('mic', ch);
     el.appendChild(c);
   });
@@ -1634,11 +1636,12 @@ function imagePanel(b, cam) {
     sw('Mirror', a.mirror, v => { a.mirror = v; save(); }),
     chips([[0, 'No rotation'], [90, '90°'], [180, '180°'], [270, '270°']], a.rot, v => { a.rot = v; save(); renderInsp(); })));
   const sel = h(`<select aria-label="LUT"><option value="">No LUT</option>${[...luts.keys()].map(n => `<option ${n === cam.lut.name ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`);
-  sel.onchange = () => { cam.lut.name = sel.value; syncLut(cam); save(); renderInsp(); };
+  sel.onchange = () => { setLutAll(sel.value, cam.lut.amt); renderInsp(); };
   const imp = h(`<button class="btn">${icon('plus')}Import .cube LUT</button>`);
-  imp.onclick = () => { const f = $('#fileLut'); f.onchange = async () => { const n = await importLuts([...f.files]); f.value = ''; if (n) { cam.lut.name = n; syncLut(cam); save(); } renderInsp(); }; f.click(); };
-  b.appendChild(sec('LUT', sel, cam.lut.name ? slider('Strength', Math.round(cam.lut.amt * 100), 0, 100, 1, v => v + '%', v => { cam.lut.amt = v / 100; save(); }) : null, imp));
-  const rs = h(`<button class="btn ghost">${icon('reset')}Reset picture</button>`); rs.onclick = () => { cam.adj = { ...ADJ_DEFAULT }; cam.lut.name = ''; syncLut(cam); save(); renderInsp(); }; b.appendChild(rs);
+  imp.onclick = () => { const f = $('#fileLut'); f.onchange = async () => { const n = await importLuts([...f.files]); f.value = ''; if (n) setLutAll(n, cam.lut.amt); renderInsp(); }; f.click(); };
+  b.appendChild(sec('Match cameras', h(`<p class="note">Hold white paper or a gray card in the middle of each camera's shot, then tap Match. Every camera gets the same color and brightness as ${esc((cams[0] || cam).name)}.</p>`), (() => { const m = h(`<button class="btn primary">${icon('compare')}Match colors</button>`); m.onclick = matchColors; return m; })()));
+  b.appendChild(sec(cams.length > 1 ? 'LUT · applies to every camera' : 'LUT', sel, cam.lut.name ? slider('Strength', Math.round(cam.lut.amt * 100), 0, 100, 1, v => v + '%', v => setLutAll(cam.lut.name, v / 100)) : null, imp));
+  const rs = h(`<button class="btn ghost">${icon('reset')}Reset picture</button>`); rs.onclick = () => { cam.adj = { ...ADJ_DEFAULT }; save(); renderInsp(); }; b.appendChild(rs);
 }
 function audioPanel(b, ch) {
   if (!ch) { const x = h(`<div class="sec"><p class="note">No mic added yet. Your Lark Max 2 gets the SM7B Radio sound automatically.</p></div>`); const ad = h(`<button class="btn primary">${icon('plus')}Add mic</button>`); ad.onclick = () => addMicMenu(ad); x.appendChild(ad); b.appendChild(x); return; }
@@ -1664,6 +1667,46 @@ function audioPanel(b, ch) {
    sw('De-esser', s.deess, v => { s.deess = v; apply(); })].forEach(x => adv.appendChild(x));
   b.appendChild(adv);
   const rm = h(`<button class="btn ghost">${icon('x')}Remove mic</button>`); rm.onclick = () => { if (recState.active) return toast('Stop recording first', 'err'); audio.remove(ch); selected = null; saveSession(); renderAll(); }; b.appendChild(rm);
+}
+
+// one LUT, same strength, on every camera
+function setLutAll(name, amt) {
+  for (const c of cams) { c.lut.name = name; c.lut.amt = amt; syncLut(c); saveCam(c); }
+}
+// Match colors: read a white/gray card in the middle of each camera, neutralize it, and match brightness to the main camera
+function cardColor(cam) {
+  const v = cam.video; if (!v.videoWidth) return null;
+  const c = document.createElement('canvas'); c.width = 96; c.height = 54; const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(v, 0, 0, 96, 54);
+  const d = g.getImageData(34, 19, 28, 16).data; let r = 0, gg = 0, b = 0, n = 0; const lum = [];
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; lum.push(d[i] * .2126 + d[i + 1] * .7152 + d[i + 2] * .0722); }
+  r /= n * 255; gg /= n * 255; b /= n * 255;
+  const mean = lum.reduce((a, x) => a + x, 0) / lum.length, sd = Math.sqrt(lum.reduce((a, x) => a + (x - mean) ** 2, 0) / lum.length);
+  return { r, g: gg, b, flat: sd < 18 && mean > 40 && mean < 250 };
+}
+function solveNeutral({ r, g, b }) {
+  let best = [0, 0], err = 1e9;
+  for (let T = -100; T <= 100; T += 2) for (let t = -100; t <= 100; t += 2) {
+    const R = r * (1 + .22 * T / 100 + .05 * t / 100), G = g * (1 - .18 * t / 100), B = b * (1 - .22 * T / 100 + .05 * t / 100);
+    const e = (R - G) ** 2 + (B - G) ** 2; if (e < err) { err = e; best = [T, t]; }
+  }
+  const [T, t] = best, G = g * (1 - .18 * t / 100), R = r * (1 + .22 * T / 100 + .05 * t / 100), B = b * (1 - .22 * T / 100 + .05 * t / 100);
+  return { temp: T, tint: t, lum: R * .2126 + G * .7152 + B * .0722 };
+}
+async function matchColors() {
+  const live = cams.filter(c => c.alive); if (live.length < 1) return toast('Add a camera first', 'err');
+  const reads = live.map(c => ({ c, k: cardColor(c) }));
+  const bad = reads.filter(x => !x.k || !x.k.flat);
+  if (bad.length) return toast(`Couldn't find the card on ${bad.map(x => x.c.name).join(', ')}. Fill the middle of the shot with white paper or a gray card.`, 'err');
+  const sol = reads.map(x => ({ c: x.c, s: solveNeutral(x.k) }));
+  const ref = sol[0].s.lum;
+  for (const { c, s } of sol) {
+    const before = { temp: c.adj.temp, tint: c.adj.tint, exposure: c.adj.exposure };
+    c.adj.temp = s.temp; c.adj.tint = s.tint; c.adj.exposure = Math.round(clamp(50 * Math.log2(ref / Math.max(s.lum, 0.02)), -60, 60));
+    c.adj.look = 'Custom'; c.matched = before; saveCam(c);
+  }
+  renderInsp();
+  toast(`Matched ${sol.length} camera${sol.length === 1 ? '' : 's'} to ${sol[0].c.name}. Take the card away and check the tiles.`);
 }
 
 // ---------- takes ----------
