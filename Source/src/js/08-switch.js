@@ -75,7 +75,7 @@ async function syncCheck() {
 }
 
 // ---------- multicam switcher ----------
-const CAM_COLORS = ['#4F5BD5', '#14C8B8', '#FFB46B', '#e46fd0', '#7cc4ff', '#9be15d'];
+const CAM_COLORS = ['#F07A3A', '#E7B53C', '#8FC46A', '#FF6B57', '#D9925B', '#C9A27E'];
 const sw8 = { takes: [], i: 0, playing: false, rate: 1, undo: [], els: [] };
 const cutsOf = t => t.cuts || [{ t: 0, cam: 0 }];
 const camAt = (t, time) => { let c = 0; for (const k of cutsOf(t)) if (k.t <= time + 1e-3) c = k.cam; return c; };
