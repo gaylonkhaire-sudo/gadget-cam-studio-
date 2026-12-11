@@ -56,7 +56,7 @@ function newCam(cfg = {}) {
   const cam = {
     id: uid(), name: cfg.name || `Camera ${cams.length + 1}`, deviceId: cfg.deviceId || '', label: cfg.label || '',
     fmt: { ...FMT_DEFAULT, type: guessType(cfg.label), ...(cfg.fmt || {}) },
-    adj: { ...ADJ_DEFAULT, ...(cfg.adj || {}) }, lut: { name: '', amt: 1, ...(cfg.lut || {}) },
+    adj: { ...ADJ_DEFAULT, ...(cfg.adj || {}) }, lut: { name: '', amt: 1, ...(cfg.lut || {}) }, syncMs: cfg.syncMs ?? null,
     stream: null, alive: false, status: 'idle', caps: null, actual: null,
     health: { fps: 0, frames: 0, t: performance.now(), low: false },
     video: document.createElement('video'), canvas: document.createElement('canvas'), r: null, recR: null,
@@ -75,7 +75,7 @@ function syncLut(cam) {
   const l = cam.lut.name && luts.get(cam.lut.name) || null;
   for (const r of [cam.r, cam.recR]) if (r) r.setLut(l);
 }
-const saveCam = cam => remember('cam', cam.label, { name: cam.name, fmt: cam.fmt, adj: cam.adj, lut: cam.lut });
+const saveCam = cam => remember('cam', cam.label, { name: cam.name, fmt: cam.fmt, adj: cam.adj, lut: cam.lut, syncMs: cam.syncMs });
 
 function stopCam(cam) {
   cam.loop = null;

@@ -23,6 +23,23 @@ jobs:
           if (-not $app) { throw "Windows App folder not found. Upload the contents of the Gadget Cam Studio folder." }
           "ROOT=$($app.Parent.FullName)" >> $env:GITHUB_ENV
 
+      - name: Add whisper.cpp (free local transcription)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $rel = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest
+          $asset = $rel.assets | Where-Object { $_.name -eq 'whisper-bin-x64.zip' } | Select-Object -First 1
+          if (-not $asset) { throw "whisper-bin-x64.zip not found in $($rel.tag_name)" }
+          Invoke-WebRequest $asset.browser_download_url -OutFile whisper.zip
+          Expand-Archive whisper.zip -DestinationPath whisper-tmp -Force
+          $dst = "$env:ROOT/Windows App/whisper-bin"
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          $cli = Get-ChildItem -Recurse whisper-tmp -Filter whisper-cli.exe | Select-Object -First 1
+          if (-not $cli) { throw "whisper-cli.exe missing" }
+          Copy-Item "$($cli.DirectoryName)/*" $dst -Recurse -Force
+          "whisper.cpp $($rel.tag_name)" | Out-File "$dst/VERSION.txt"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22

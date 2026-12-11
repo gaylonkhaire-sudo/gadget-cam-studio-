@@ -10,7 +10,9 @@ function showView(v) {
   view = v;
   $$('.navb').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (v !== 'switch' && typeof pauseAll === 'function' && sw8.els.length) pauseAll();
   if (v === 'takes') renderTakes(); if (v === 'settings') renderSettings();
+  if (v === 'switch') { if (!sw8.takes.length || sw8.project !== project.name) { sw8.project = project.name; sw8.takes = takes.forProject(project.name).filter(t => t.status === 'kept'); if (sw8.takes.length) loadSwitchTake(0, 0); else renderSwitch(); } else if (!$('#swProg')) loadSwitchTake(sw8.i, 0); }
 }
 
 // ---------- small builders ----------
@@ -185,7 +187,7 @@ setInterval(() => { if (recState.active) renderHeadline(); }, 500);
 bus.on('countdown', n => { const c = $('#countdown'); c.textContent = n || ''; c.classList.toggle('on', !!n); renderRec(); });
 bus.on('finishing', on => $('#finishing').classList.toggle('on', on));
 document.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || reviewing || e.target.closest('input,select,textarea,button')) return;
+  if (e.code !== 'Space' || view !== 'record' || reviewing || e.target.closest('input,select,textarea,button')) return;
   e.preventDefault(); requestRecord();
 });
 if (NATIVE && NATIVE.onHotkey) NATIVE.onHotkey(k => { if (k === 'record' && !reviewing) requestRecord(); });
@@ -276,11 +278,13 @@ function renderTakes() {
   $('#takeCount').textContent = list.length;
   if (view !== 'takes') return;
   el.innerHTML = '';
-  el.appendChild(h(`<div class="takebar"><b style="font-size:17px">${esc(project.name)}</b><span class="muted">${list.length} kept take${list.length === 1 ? '' : 's'} · in the order you recorded them</span></div>`));
+  const bar = h(`<div class="takebar"><b style="font-size:17px">${esc(project.name)}</b><span class="muted">${list.length} kept take${list.length === 1 ? '' : 's'} · in the order you recorded them</span><div class="spacer"></div></div>`);
+  if (list.length) { const go = h(`<button class="btn primary big">${icon('layers')}Done recording · Switch angles</button>`); go.onclick = () => { sw8.takes = []; showView('switch'); }; bar.appendChild(go); }
+  el.appendChild(bar);
   if (!list.length) { el.appendChild(h(`<div class="emptyst">${icon('camera')}<b>No takes yet</b><span>Takes you keep show up here, in the order you record them.</span></div>`)); return; }
   list.forEach((t, i) => {
     const v = videoFiles(t)[0];
-    const row = h(`<div class="take"><div class="n">${i + 1}</div><video preload="metadata" muted></video><div><b>Take ${t.n}</b><span class="muted">${fmtTime(t.dur * 1000)} · ${videoFiles(t).map(f => esc(f.name)).join(', ')}</span></div>
+    const row = h(`<div class="take"><div class="n">${i + 1}</div><video preload="metadata" muted></video><div><b>Take ${t.n}</b><span class="muted">${fmtTime(t.dur * 1000)} · ${videoFiles(t).map(f => esc(f.name)).join(', ')}</span><br><small class="muted" data-tr="${t.id}">${esc(transcriptLabel(t))}</small></div>
       <div class="act"><button class="iconbtn" data-a="up" title="Move up">↑</button><button class="iconbtn" data-a="down" title="Move down">↓</button><button class="iconbtn" data-a="play" title="Play">${icon('play')}</button><button class="iconbtn" data-a="del" title="Send to Recycle Bin">${icon('x')}</button></div></div>`);
     const vid = $('video', row); if (v) vid.src = srcOf(v);
     $('[data-a=up]', row).onclick = () => takes.move(t, -1);
@@ -315,9 +319,12 @@ function renderSettings() {
     h('<div class="frow"><span>Countdown</span></div>'), chips([[0, 'Off'], [3, '3 seconds'], [5, '5 seconds']], project.countdown, v => { project.countdown = v; saveProject(); renderSettings(); }),
     sw('Also save each mic as its own WAV file', project.micFiles, v => { project.micFiles = v; saveProject(); }));
   const c3 = h('<div class="card"><h3>Look</h3></div>'); c3.appendChild(theme);
+  const c5 = h(`<div class="card"><h3>Lip sync</h3><p class="muted" style="margin:0">Capture cards can make your picture trail your voice. Clap once and the app measures each camera and fixes it in your edits. Redo it only if you change gear.</p></div>`);
+  const sc = h(`<button class="btn primary">${icon('wave')}Run sync check</button>`); sc.onclick = syncCheck; c5.appendChild(sc);
+  const synced = cams.filter(c => c.syncMs != null); if (synced.length) c5.appendChild(h(`<p class="muted" style="margin:0">${synced.map(c => `${esc(c.name)}: ${c.syncMs ? c.syncMs + ' ms' : 'in sync'}`).join(' · ')}</p>`));
   const c4 = h(`<div class="card"><h3>About</h3><p class="muted" id="verLine">Gadget Cam Studio</p></div>`);
   if (NATIVE) NATIVE.appVersion().then(v => { const x = $('#verLine'); if (x) x.textContent = `Gadget Cam Studio ${v} · updates install on their own`; });
-  g.append(c1, c2, c3, c4);
+  g.append(c1, c2, c5, c3, c4);
 }
 
 // ---------- render ----------

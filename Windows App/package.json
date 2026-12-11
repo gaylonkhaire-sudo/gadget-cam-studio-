@@ -43,6 +43,15 @@
       "shortcutName": "Gadget Cam Studio",
       "include": "build/installer.nsh",
       "perMachine": true
-    }
+    },
+    "extraResources": [
+      {
+        "from": "whisper-bin",
+        "to": "whisper",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
   }
 }

@@ -191,6 +191,70 @@ ipcMain.handle('trash', async (_, paths) => {
 });
 
 
+
+// ---------- transcription: whisper.cpp on this PC, model downloaded once ----------
+const MODEL = { name: 'ggml-large-v3-turbo-q5_0.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin', min: 400e6 };
+const whisperDir = () => app.isPackaged ? path.join(process.resourcesPath, 'whisper') : path.join(__dirname, 'whisper-bin');
+const modelPath = () => path.join(app.getPath('userData'), 'models', MODEL.name);
+let modelDl = null;
+async function ensureModel(progress) {
+  try { const st = await fsp.stat(modelPath()); if (st.size > MODEL.min) return modelPath(); } catch {}
+  if (modelDl) return modelDl;
+  return modelDl = (async () => {
+    await fsp.mkdir(path.dirname(modelPath()), { recursive: true });
+    const tmp = modelPath() + '.part';
+    const res = await fetch(MODEL.url);
+    if (!res.ok || !res.body) throw new Error('Model download failed (' + res.status + ')');
+    const total = +res.headers.get('content-length') || 0; let got = 0, last = 0;
+    const out = fs.createWriteStream(tmp);
+    for await (const chunk of res.body) {
+      got += chunk.length;
+      if (!out.write(Buffer.from(chunk))) await new Promise(r => out.once('drain', r));
+      if (total && Date.now() - last > 500) { last = Date.now(); progress && progress({ stage: 'model', pct: Math.round(got / total * 100) }); }
+    }
+    await new Promise(r => out.end(r));
+    await fsp.rename(tmp, modelPath());
+    return modelPath();
+  })().finally(() => { modelDl = null; });
+}
+// transcribe one video: 16 kHz mono WAV via FFmpeg, then whisper-cli with word timings; returns the JSON path
+async function transcribe(video, progress) {
+  const cli = path.join(whisperDir(), 'whisper-cli.exe');
+  try { await fsp.access(cli); } catch { throw new Error('Transcription component missing from this install'); }
+  const model = await ensureModel(progress);
+  const dir = path.dirname(video), base = path.basename(video, path.extname(video));
+  const wav = path.join(app.getPath('temp'), `gcs-${Date.now()}.wav`);
+  const a = await run(['-hide_banner', '-y', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav]);
+  if (a.code !== 0) throw new Error('Could not read the audio: ' + a.err.split('\n').slice(-2).join(' '));
+  const outBase = path.join(dir, base + '.transcript');
+  progress && progress({ stage: 'transcribe', pct: 0 });
+  const threads = String(Math.max(4, Math.min(12, require('os').cpus().length - 2)));
+  const r = await new Promise(res => {
+    const p = spawn(cli, ['-m', model, '-f', wav, '-l', 'en', '-t', threads, '-ojf', '-of', outBase, '-pp'], { windowsHide: true });
+    let err = '';
+    const onData = d => { const t = String(d); err = (err + t).slice(-3000); const m = t.match(/progress\s*=\s*(\d+)%/); if (m) progress && progress({ stage: 'transcribe', pct: +m[1] }); };
+    p.stderr.on('data', onData); p.stdout.on('data', onData);
+    p.on('close', code => res({ code, err })); p.on('error', e => res({ code: -1, err: e.message }));
+  });
+  fsp.unlink(wav).catch(() => {});
+  if (r.code !== 0) throw new Error('Transcription failed: ' + r.err.split('\n').filter(Boolean).slice(-2).join(' '));
+  return outBase + '.json';
+}
+ipcMain.handle('transcribe', async (e, video) => {
+  try { return { ok: true, path: await transcribe(video, p => e.sender.send('transcribeProgress', { video, ...p })) }; }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('readText', async (_, p) => fsp.readFile(p, 'utf8'));
+// Send to edit: one folder per project with project.json; the Edit app watches this folder
+ipcMain.handle('writeProject', async (_, name, json) => {
+  const safe = String(name).replace(/[\\/:*?"<>|]+/g, '').trim() || 'Project';
+  const dir = path.join(await folder(), 'Ready to edit', safe);
+  await fsp.mkdir(dir, { recursive: true });
+  const p = path.join(dir, 'project.json');
+  await fsp.writeFile(p, json, 'utf8');
+  return p;
+});
+
 // ---------- auto-updates from GitHub Releases ----------
 let updater = null;
 function setupUpdates() {

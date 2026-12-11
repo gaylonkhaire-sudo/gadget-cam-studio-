@@ -2,3 +2,4 @@ node_modules/
 dist/
 vcam-bin/
 build-cam/
+whisper-bin/
