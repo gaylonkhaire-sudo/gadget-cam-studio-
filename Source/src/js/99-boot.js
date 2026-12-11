@@ -1,37 +1,17 @@
-// Startup: permissions, restore last session (or auto setup), first render.
+// Startup: theme, permissions, restore last session (or first-run setup), first render, updates.
 async function boot() {
-  const err = $('#gateErr'); err.textContent = '';
-  if (!navigator.mediaDevices || !window.MediaRecorder) { err.textContent = 'This browser can’t record. Please use Chrome or Edge.'; return; }
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }).catch(() => navigator.mediaDevices.getUserMedia({ video: true }));
-    s.getTracks().forEach(t => t.stop());
-  } catch (e) {
-    err.textContent = 'Camera and microphone access was blocked. Allow it in the address bar, then try again.';
-    $('#gate').hidden = false; return;
-  }
-  $('#gate').hidden = true;
-  await audio.init();
-  await Promise.all([loadLuts(), loadFolder(), loadBackup()]);
-  await refreshDevices();
-  navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
-  const cur = store.get('current', null);
-  if (cur && (cur.cams || []).length) await applySnapshot(cur);
-  else { await autoSetup(); setTimeout(() => cams.length && openNameCameras(true), 500); }
-  saveCurrent();
+  applyTheme();
   renderAll();
-  if (cams[0] && !selected) select('cam', cams[0]);
-  phonesOnBoot();
-  log(`Ready. Recording format ${MIME || 'browser default'}${NATIVE ? ' (Windows app)' : ''}`);
-  if (EXT !== 'mp4' && !NATIVE) log('This browser records WebM. Update Chrome or Edge for MP4.');
-  store.set('started', true);
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('This browser can’t record. Please use the Windows app, Chrome or Edge.', 'err'); return; }
+  try { const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); s.getTracks().forEach(t => t.stop()); }
+  catch (e) { try { const s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(t => t.stop()); } catch {} log('Permission: ' + e.message); }
+  await audio.init();
+  await loadLuts();
+  await loadFolder();
+  await restoreSession();
+  if (!selected && cams[0]) selected = { type: 'cam', obj: cams[0] };
+  renderAll();
+  if (NATIVE && NATIVE.onUpdate) NATIVE.onUpdate(u => { if (u.state === 'ready') toast(`Update ${u.version} is ready. It installs when you close the app.`); });
 }
-
-initChrome();
-$('#start').onclick = boot;
-(async () => {
-  // Skip the welcome screen when permission was already given
-  try {
-    const [c, m] = await Promise.all([navigator.permissions.query({ name: 'camera' }), navigator.permissions.query({ name: 'microphone' })]);
-    if (store.get('started', false) && c.state === 'granted' && m.state === 'granted') boot();
-  } catch {}
-})();
+window.__gcs = { project, recState, takes, cams, outSize, audio };   // for automated tests
+boot();

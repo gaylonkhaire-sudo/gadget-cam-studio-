@@ -1,11 +1,9 @@
-// Gadget Cam Studio for Windows: Electron shell around the same app, plus native file writing, FFmpeg finishing,
-// system-audio loopback, global hotkeys and a tray icon.
-const { app, BrowserWindow, ipcMain, dialog, session, desktopCapturer, globalShortcut, Tray, Menu, nativeImage, nativeTheme, shell } = require('electron');
+// Gadget Cam Studio for Windows: Electron shell with native file writing, FFmpeg finishing, a record hotkey and a tray icon.
+const { app, BrowserWindow, ipcMain, dialog, session, globalShortcut, Tray, Menu, nativeImage, nativeTheme, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const { spawn } = require('child_process');
-const phoneServer = require('./phone-server.js');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 // performance: use the GPU for everything it can do, and never slow down when the window is in the background
@@ -51,9 +49,7 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   nativeTheme.on('updated', () => win && win.setTitleBarOverlay({ symbolColor: nativeTheme.shouldUseDarkColors ? '#f5f5f7' : '#1d1d1f' }));
-
-  // teleprompter and other pop-ups open as real windows
-  win.webContents.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { width: 980, height: 640, autoHideMenuBar: true, backgroundColor: '#000000', title: 'Teleprompter' } }));
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // closing while recording
   win.webContents.on('will-prevent-unload', e => {
     const choice = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Keep recording', 'Quit anyway'], defaultId: 0, cancelId: 0,
@@ -63,27 +59,10 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
-let nextSource = null;
-ipcMain.handle('listSources', async () => {
-  const list = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 400, height: 225 }, fetchWindowIcons: true });
-  return list.filter(s => !/Gadget Cam Studio/i.test(s.name)).map(s => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL(), icon: s.appIcon ? s.appIcon.toDataURL() : '' }));
-});
-ipcMain.handle('chooseSource', (_, id, audio) => { nextSource = { id, audio: !!audio }; });
-
 function setupPermissions() {
-  const allowed = new Set(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'window-management']);
+  const allowed = new Set(['media', 'fullscreen', 'clipboard-sanitized-write']);
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(allowed.has(perm)));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => allowed.has(perm));
-  // "System audio" in the app: capture everything Windows plays, with no screen-share picker
-  session.defaultSession.setDisplayMediaRequestHandler(async (req, cb) => {
-    const pick = nextSource; nextSource = null;
-    const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
-    if (pick) {
-      const src = sources.find(s => s.id === pick.id) || sources.find(s => s.id.startsWith('screen'));
-      return cb(pick.audio ? { video: src, audio: 'loopback' } : { video: src });
-    }
-    cb({ video: sources.find(s => s.id.startsWith('screen')) || sources[0], audio: 'loopback' });   // "System audio" input
-  });
 }
 
 function trayIcon() {
@@ -100,7 +79,6 @@ function setupTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Show Gadget Cam Studio', click: () => { if (win) { win.show(); win.focus(); } else createWindow(); } },
     { label: 'Record / Stop    Ctrl+Shift+R', click: () => win && win.webContents.send('hotkey', 'record') },
-    { label: 'Add marker       Ctrl+Shift+M', click: () => win && win.webContents.send('hotkey', 'marker') },
     { label: 'Open recordings folder', click: async () => shell.openPath(await folder()) },
     { type: 'separator' },
     { label: 'Quit', role: 'quit' },
@@ -109,9 +87,8 @@ function setupTray() {
 }
 
 function setupHotkeys() {
-  // Record and mark from any app.
+  // Record from any app.
   globalShortcut.register('CommandOrControl+Shift+R', () => win && win.webContents.send('hotkey', 'record'));
-  globalShortcut.register('CommandOrControl+Shift+M', () => win && win.webContents.send('hotkey', 'marker'));
 }
 
 // ---------- file IPC ----------
@@ -186,9 +163,7 @@ ipcMain.handle('finalize', async (_, items, opts) => {
   for (const it of items) {
     try {
       const dir = path.dirname(it.path), ext = path.extname(it.path), base = path.basename(it.path, ext);
-      const originals = path.join(dir, 'Originals');
-      await fsp.mkdir(originals, { recursive: true });
-      const src = await uniquePath(originals, path.basename(it.path));
+      const src = path.join(dir, base + '.recording' + ext);
       await fsp.rename(it.path, src);
       const dst = await uniquePath(dir, base + '.mp4');
       const fps = String(Math.round(it.fps || 30)), br = String(Math.round((it.bitrate || 16e6) * 1.1));
@@ -201,32 +176,20 @@ ipcMain.handle('finalize', async (_, items, opts) => {
         if (r.code === 0) { ok = true; workingEncoder[opts.codec] = list.indexOf(enc); break; }
         last = r.err.split('\n').filter(Boolean).slice(-2).join(' ');
       }
-      if (ok) out.push({ ok: true, path: dst });
+      if (ok) { await fsp.unlink(src).catch(() => {}); out.push({ ok: true, path: dst }); }
       else { await fsp.rename(src, it.path).catch(() => {}); out.push({ ok: false, path: it.path, error: last }); }
     } catch (e) { out.push({ ok: false, path: it.path, error: e.message }); }
   }
   return out;
 });
 ipcMain.handle('openFolder', async () => shell.openPath(await folder()));
+// "Record again" and deleted takes go to the Recycle Bin, never deleted for good
+ipcMain.handle('trash', async (_, paths) => {
+  const failed = [];
+  for (const p of paths || []) { try { await shell.trashItem(p); } catch (e) { failed.push(p); } }
+  return { failed };
+});
 
-// Phone cameras: our own local HTTPS server uses a self-signed certificate; trust it for the app's own connection.
-app.on('certificate-error', (e, wc, url, err, cert, cb) => {
-  const i = phoneServer.info;
-  if (i && (url.startsWith(`https://127.0.0.1:${i.port}`) || i.ips.some(ip => url.startsWith(`https://${ip}:${i.port}`)))) { e.preventDefault(); cb(true); }
-  else cb(false);
-});
-ipcMain.handle('phoneInfo', async () => {
-  const i = await phoneServer.start({ dataDir: app.getPath('userData') });
-  let qr = '';
-  try { qr = await require('qrcode').toDataURL(i.phoneUrl, { margin: 1, width: 440, errorCorrectionLevel: 'M' }); } catch {}
-  return { ...i, qr };
-});
-ipcMain.handle('phoneReset', async () => {
-  const i = phoneServer.resetToken(app.getPath('userData'));
-  let qr = '';
-  try { qr = await require('qrcode').toDataURL(i.phoneUrl, { margin: 1, width: 440, errorCorrectionLevel: 'M' }); } catch {}
-  return { ...i, qr };
-});
 
 // ---------- auto-updates from GitHub Releases ----------
 let updater = null;

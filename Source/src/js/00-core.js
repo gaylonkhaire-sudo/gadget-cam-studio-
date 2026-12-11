@@ -60,8 +60,8 @@ function toast(msg, kind = '') {
 }
 
 // Tiny event bus
-// Animations follow the system's reduce-motion setting and the app's own Animations switch.
-const motionOff = () => document.body.classList.contains('nomotion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+
 const bus = { on(e, f) { (this[e] ||= []).push(f); }, emit(e, ...a) { (this[e] || []).forEach(f => f(...a)); } };
 
 // Original line icons (24px grid, stroke-based)

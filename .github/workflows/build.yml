@@ -1,4 +1,4 @@
-# Builds the Gadget Cam Studio camera driver and the Windows installer on GitHub's Windows machines.
+# Builds the Gadget Cam Studio Windows installer on GitHub's Windows machines.
 # Every push (or "Run workflow" on the Actions tab) produces a downloadable installer under the run's Artifacts.
 # Pushing a version tag such as v1.1.0 also publishes a GitHub Release, which installed apps update from automatically.
 name: Build Gadget Cam Studio
@@ -22,15 +22,6 @@ jobs:
           $app = Get-ChildItem -Recurse -Directory -Filter "Windows App" | Select-Object -First 1
           if (-not $app) { throw "Windows App folder not found. Upload the contents of the Gadget Cam Studio folder." }
           "ROOT=$($app.Parent.FullName)" >> $env:GITHUB_ENV
-
-      - name: Build the virtual camera
-        shell: pwsh
-        run: |
-          cmake -S "$env:ROOT/Camera Driver" -B build-cam -A x64
-          cmake --build build-cam --config Release
-          New-Item -ItemType Directory -Force "$env:ROOT/Windows App/vcam-bin" | Out-Null
-          Copy-Item build-cam/Release/GcsCamSource.dll "$env:ROOT/Windows App/vcam-bin/"
-          Copy-Item build-cam/Release/gcs-vcam.exe "$env:ROOT/Windows App/vcam-bin/"
 
       - uses: actions/setup-node@v4
         with:

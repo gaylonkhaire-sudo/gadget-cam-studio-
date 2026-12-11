@@ -1,8 +1,8 @@
 {
   "name": "gadget-cam-studio",
   "productName": "Gadget Cam Studio",
-  "version": "1.0.0",
-  "description": "Record every camera at once with clean audio, color and framing.",
+  "version": "2.0.0",
+  "description": "Record every camera at once, simply.",
   "author": "Gaylon",
   "main": "main.js",
   "scripts": {
@@ -12,9 +12,6 @@
   },
   "dependencies": {
     "ffmpeg-static": "^5.2.0",
-    "koffi": "^2.9.0",
-    "selfsigned": "^2.4.1",
-    "qrcode": "^1.5.4",
     "@sapphi-red/web-noise-suppressor": "^0.3.0",
     "electron-updater": "^6.3.0"
   },
@@ -28,14 +25,10 @@
     "files": [
       "main.js",
       "preload.js",
-      "vcam.js",
-      "phone-server.js",
-      "phone.html",
       "app/**"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**",
-      "node_modules/koffi/**"
+      "node_modules/ffmpeg-static/**"
     ],
     "win": {
       "target": [
@@ -50,16 +43,6 @@
       "shortcutName": "Gadget Cam Studio",
       "include": "build/installer.nsh",
       "perMachine": true
-    },
-    "extraResources": [
-      {
-        "from": "vcam-bin",
-        "to": "vcam",
-        "filter": [
-          "*.dll",
-          "*.exe"
-        ]
-      }
-    ]
+    }
   }
 }

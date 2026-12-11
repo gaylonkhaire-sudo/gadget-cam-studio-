@@ -9,7 +9,7 @@ js = '\n'.join(f'// ---- {p.name} ----\n' + p.read_text() for p in sorted((src /
 out = html.replace('/*__CSS__*/', css).replace('/*__JS__*/', '(() => {\n"use strict";\n' + js + '\n})();')
 (root / 'dist').mkdir(exist_ok=True)
 (root / 'dist' / 'Gadget Cam Studio.html').write_text(out)
-app = root / 'electron' / 'app'
+app = root.parent / 'Windows App' / 'app'
 app.mkdir(parents=True, exist_ok=True)
 (app / 'index.html').write_text(out)
 print(f'built {len(out)//1024} KB')
