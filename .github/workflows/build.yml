@@ -29,8 +29,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $rel = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest
-          $asset = $rel.assets | Where-Object { $_.name -eq 'whisper-bin-x64.zip' } | Select-Object -First 1
-          if (-not $asset) { throw "whisper-bin-x64.zip not found in $($rel.tag_name)" }
+          $rel.assets | ForEach-Object { Write-Host "asset: $($_.name)" }
+          $win = $rel.assets | Where-Object { $_.name -match '\.zip$' -and $_.name -match 'x64' -and $_.name -match 'win|bin' -and $_.name -notmatch 'cublas|cuda|vulkan|openvino|arm|xcframework|blas' }
+          $asset = $win | Sort-Object { $_.name.Length } | Select-Object -First 1
+          if (-not $asset) { throw "No plain Windows x64 build found in $($rel.tag_name)" }
+          Write-Host "using: $($asset.name)"
           Invoke-WebRequest $asset.browser_download_url -OutFile whisper.zip
           Expand-Archive whisper.zip -DestinationPath whisper-tmp -Force
           $dst = "$env:ROOT/Windows App/whisper-bin"
