@@ -25,3 +25,12 @@ jobs:
         run: gradle :app:assembleRelease --console=plain && cp app/build/outputs/apk/release/app-release.apk ../Gadget-Studio.apk
       - uses: actions/upload-artifact@v4
         with: { name: Gadget-Studio-Android, path: Gadget-Studio.apk }
+      - name: Turn on fast emulation
+        run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Try it on a virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_7, disable-animations: true, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096", script: bash Android/smoke.sh }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Phone-screens, path: shots }
