@@ -255,6 +255,50 @@ ipcMain.handle('writeProject', async (_, name, json) => {
   return p;
 });
 
+// ---------- phone editor: send previews, watch the cloud folder for edits, render them in 4K ----------
+const phone = require('./phone.js')({ ffmpeg: ffmpegPath, dataDir: () => app.getPath('userData'), encoders: b => ENCODERS.h264(b) });
+const phoneState = { task: null, recording: false, items: [] };
+async function cloudDir() {
+  if (settings.cloud) { try { await fsp.access(path.dirname(settings.cloud)); return settings.cloud; } catch {} }
+  const found = await phone.findCloud(); if (found) { settings.cloud = found; saveSettings(); } return found;
+}
+const phoneSay = () => win && win.webContents.send('phone', { task: phoneState.task, items: phoneState.items.slice(-8) });
+ipcMain.handle('phoneInfo', async () => ({ cloud: await cloudDir(), task: phoneState.task, items: phoneState.items.slice(-8) }));
+ipcMain.handle('phoneRecording', (_, on) => { phoneState.recording = !!on; });
+ipcMain.handle('phoneCancel', () => phone.cancel());
+ipcMain.handle('phoneShow', (_, i) => { const x = phoneState.items.find(q => q.key === i); if (x && x.out) shell.showItemInFolder(x.out); });
+ipcMain.handle('choosePhoneFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose your Google Drive folder (or any folder that syncs to your phone)', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  settings.cloud = path.basename(r.filePaths[0]) === 'Gadget Studio' ? r.filePaths[0] : path.join(r.filePaths[0], 'Gadget Studio'); saveSettings(); return settings.cloud;
+});
+ipcMain.handle('phoneSend', async (_, src) => {
+  if (phoneState.task) return { ok: false, error: 'Something is already running. Wait for it to finish.' };
+  const cloud = await cloudDir(); if (!cloud) return { ok: false, error: 'nofolder' };
+  phoneState.task = { kind: 'send', name: src.name, stage: 'Starting', pct: 0 }; phoneSay();
+  try { const r = await phone.send(src, cloud, p => { phoneState.task = { kind: 'send', name: src.name, ...p }; phoneSay(); }); return { ok: true, ...r }; }
+  catch (e) { return { ok: false, error: e.message }; }
+  finally { phoneState.task = null; phoneSay(); }
+});
+async function watchPhone() {
+  try {
+    if (!phoneState.task && !phoneState.recording) {
+      const cloud = await cloudDir(), done = settings.phoneDone || (settings.phoneDone = {});
+      const next = cloud && (await phone.findEdits(cloud)).filter(e => !done[e.key]).pop();
+      if (next) {
+        const item = { key: next.key, name: next.name, state: 'working', at: Date.now() }; phoneState.items.push(item);
+        phoneState.task = { kind: 'render', name: next.name, stage: 'Starting', pct: 0 }; phoneSay();
+        try { const r = await phone.render(next.edit, path.join(await folder(), 'Finished'), p => { phoneState.task = { kind: 'render', name: next.name, ...p }; phoneSay(); }, { checkDir: path.join(cloud, 'Finished') }); item.state = 'done'; item.out = r.path; }
+        catch (e) { item.state = 'failed'; item.error = e.message; }
+        done[next.key] = item.state; const keys = Object.keys(done); if (keys.length > 300) keys.slice(0, 100).forEach(k => delete done[k]); saveSettings();
+        phoneState.task = null; phoneSay();
+        try { const { Notification } = require('electron'); new Notification({ title: item.state === 'done' ? 'Your 4K video is ready' : 'The 4K video did not finish', body: next.name + (item.error ? ': ' + item.error : '') }).show(); } catch {}
+      }
+    }
+  } catch {}
+  setTimeout(watchPhone, 15000);
+}
+
 // ---------- auto-updates from GitHub Releases ----------
 let updater = null;
 function setupUpdates() {
@@ -284,6 +328,7 @@ app.whenReady().then(() => {
   setupTray();
   setupHotkeys();
   setupUpdates();
+  setTimeout(watchPhone, 6000);
 });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('will-quit', () => globalShortcut.unregisterAll());

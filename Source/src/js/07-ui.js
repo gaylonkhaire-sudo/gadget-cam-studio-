@@ -320,8 +320,8 @@ function renderTakes() {
   if (view !== 'takes') return;
   el.innerHTML = '';
   const bar = h(`<div class="takebar"><b style="font-size:17px">${esc(project.name)}</b><span class="muted">${list.length} kept take${list.length === 1 ? '' : 's'} · in the order you recorded them</span><div class="spacer"></div></div>`);
-  if (list.length) { const go = h(`<button class="btn primary big">${icon('layers')}Done recording · Switch angles</button>`); go.onclick = () => { sw8.takes = []; showView('switch'); }; bar.appendChild(go); }
-  el.appendChild(bar);
+  if (list.length) { const go = h(`<button class="btn primary big">${icon('layers')}Done recording · Switch angles</button>`); go.onclick = () => { sw8.takes = []; showView('switch'); }; go.classList.toggle('primary', !NATIVE); if (NATIVE) { const ph = h(`<button class="btn primary big">${icon('phone')}Send to phone</button>`); ph.onclick = sendToPhone; bar.append(ph); } bar.appendChild(go); }
+  el.appendChild(bar); el.appendChild(phoneCard());
   if (!list.length) { el.appendChild(h(`<div class="emptyst">${icon('camera')}<b>No takes yet</b><span>Takes you keep show up here, in the order you record them.</span></div>`)); return; }
   list.forEach((t, i) => {
     const v = videoFiles(t)[0];
@@ -365,6 +365,10 @@ function renderSettings() {
   const synced = cams.filter(c => c.syncMs != null); if (synced.length) c5.appendChild(h(`<p class="muted" style="margin:0">${synced.map(c => `${esc(c.name)}: ${c.syncMs ? c.syncMs + ' ms' : 'in sync'}`).join(' · ')}</p>`));
   const c4 = h(`<div class="card"><h3>About</h3><p class="muted" id="verLine">Gadget Cam Studio</p></div>`);
   if (NATIVE) NATIVE.appVersion().then(v => { const x = $('#verLine'); if (x) x.textContent = `Gadget Cam Studio ${v} · updates install on their own`; });
+  if (NATIVE && NATIVE.phoneInfo) {
+    const c6 = h(`<div class="card"><h3>Phone editor</h3><p class="muted" style="margin:0">Previews go here for your phone, and your phone's edits come back here. Pick your Google Drive.</p><div class="namebox"><input type="text" readonly value="${esc(phoneUi.cloud || 'Not set')}" aria-label="Cloud folder"><button class="btn">Change</button></div></div>`);
+    $('button', c6).onclick = async () => { const p = await NATIVE.choosePhoneFolder(); if (p) { phoneUi.cloud = p; renderSettings(); } }; g.append(c6);
+  }
   g.append(c1, c2, c5, c3, c4);
 }
 

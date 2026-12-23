@@ -178,7 +178,7 @@ async function stopRecording() {
   }
   const take = {
     id: uid(), n: project.take, project: project.name, when: recState.startDate.toISOString(), dur,
-    files: segs.map(s => ({ kind: s.kind, name: s.kind === 'wav' ? s.ch.name : s.cam.name, path: s.path || '', file: s.file, w: s.w, h: s.h, url: s.blob ? URL.createObjectURL(s.blob) : '' })),
+    files: segs.map(s => ({ kind: s.kind, name: s.kind === 'wav' ? s.ch.name : s.cam.name, path: s.path || '', file: s.file, w: s.w, h: s.h, fps: s.fps, url: s.blob ? URL.createObjectURL(s.blob) : '' })),
     status: 'new',
   };
   recState.active = false; recState.stopping = false;

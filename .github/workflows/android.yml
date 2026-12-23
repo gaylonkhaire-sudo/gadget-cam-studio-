@@ -1,0 +1,27 @@
+# Builds the Gadget Studio Android app (the phone editor). Every push that touches it produces an installable APK.
+name: Build Gadget Studio for Android
+on:
+  push:
+    paths: ["Android/**", "Editor/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.10.2" }
+      - name: Signing key
+        env: { KEY: "${{ secrets.STUDIO_KEYSTORE_B64 }}" }
+        run: |
+          if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > "$RUNNER_TEMP/studio.p12"; echo "STUDIO_KEYSTORE=$RUNNER_TEMP/studio.p12" >> "$GITHUB_ENV"; else echo "::warning::No signing key set, using a one-time key"; fi
+      - name: Build
+        working-directory: Android
+        env: { STUDIO_KEY_PASS: "${{ secrets.STUDIO_KEY_PASS }}" }
+        run: gradle :app:assembleRelease --console=plain && cp app/build/outputs/apk/release/app-release.apk ../Gadget-Studio.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Gadget-Studio-Android, path: Gadget-Studio.apk }

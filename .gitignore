@@ -3,3 +3,6 @@ dist/
 vcam-bin/
 build-cam/
 whisper-bin/
+
+Android/.gradle/
+Android/**/build/

@@ -13,3 +13,5 @@ app = root.parent / 'Windows App' / 'app'
 app.mkdir(parents=True, exist_ok=True)
 (app / 'index.html').write_text(out)
 print(f'built {len(out)//1024} KB')
+
+shutil.copy(root.parent / 'Editor' / 'web' / 'edit-core.js', root.parent / 'Windows App' / 'edit-core.js')
