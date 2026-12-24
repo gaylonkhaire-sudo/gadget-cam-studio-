@@ -170,7 +170,7 @@ function auto() { const multi = E.clips.filter(c => takeOf(c).cams.length > 1); 
 
 // ---------- dock and sheets ----------
 function dock() {
-  const d = [['scissors', 'Split', split], ['arrow-left-to-line', 'Cut before', () => cutSide(0)], ['arrow-right-to-line', 'Cut after', () => cutSide(1)], ['zoom-in', 'Zoom', () => sheet('zoom')], ['wand-sparkles', 'Angles', auto], ['audio-lines', 'Audio', () => sheet('audio')], ['trash-2', 'Delete', del]];
+  const d = [['scissors', 'Split', split], ['arrow-left-to-line', 'Trim start', () => cutSide(0)], ['arrow-right-to-line', 'Trim end', () => cutSide(1)], ['zoom-in', 'Zoom', () => sheet('zoom')], ['wand-sparkles', 'Angles', auto], ['audio-lines', 'Audio', () => sheet('audio')], ['trash-2', 'Delete', del]];
   $('#dock').innerHTML = ''; d.forEach(([i, l, f]) => { const b = document.createElement('button'); b.innerHTML = icon(i) + `<span>${l}</span>`; b.setAttribute('aria-label', l); b.onclick = f; $('#dock').appendChild(b); }); btns();
 }
 let open = '', anim = 0;
@@ -199,9 +199,12 @@ function sheet(k) {
     $('[data-lv]', el).onclick = () => { change(() => E.clips.forEach(x => { x.gain = takeOf(x).gain || 0; })); sound(); sheet('audio'); toast('Every clip is level again'); };
   }
   if (k === 'clip') {
-    el.innerHTML = head(`Clip ${sel + 1} of ${E.clips.length}`) + `<div class="acts"><button class="big" data-m="-1" ${sel ? '' : 'disabled'}>${icon('chevrons-left')}Move earlier</button><button class="big" data-m="1" ${sel < E.clips.length - 1 ? '' : 'disabled'}>Move later${icon('chevrons-right')}</button><button class="big wide" data-w>Bring back the whole take</button><button class="big wide" data-d>${icon('trash-2')}Delete clip</button></div>`;
+    const tk = takeOf(c);
+    el.innerHTML = head(`Clip ${sel + 1} of ${E.clips.length}`) + `<div class="acts"><button class="big" data-m="-1" ${sel ? '' : 'disabled'}>${icon('chevrons-left')}Move earlier</button><button class="big" data-m="1" ${sel < E.clips.length - 1 ? '' : 'disabled'}>Move later${icon('chevrons-right')}</button>${tk.talk && (c.in < tk.talk[0] - .05 && tk.talk[0] > .3 || c.out > tk.talk[1] + .05) ? '<button class="big wide" data-q>Trim the quiet parts</button>' : ''}${c.in > .05 || c.out < tk.dur - .05 ? '<button class="big wide" data-w>Bring back the whole take</button>' : ''}<button class="big wide" data-d>${icon('trash-2')}Delete clip</button></div>`;
     $$('[data-m]', el).forEach(b => b.onclick = () => { move(+b.dataset.m); sheet('clip'); });
-    $('[data-w]', el).onclick = () => { change(() => { c.in = 0; c.out = takeOf(c).dur; }); seek(starts()[sel]); closeSheet(); };
+    const redo = f => () => { change(f); seek(starts()[sel]); closeSheet(); };
+    if ($('[data-w]', el)) $('[data-w]', el).onclick = redo(() => { c.in = 0; c.out = tk.dur; });
+    if ($('[data-q]', el)) $('[data-q]', el).onclick = redo(() => { const a = Math.max(c.in, tk.talk[0]), b = Math.min(c.out, tk.talk[1]); if (b - a > .3) { c.in = a; c.out = b; } });
     $('[data-d]', el).onclick = () => { closeSheet(); del(); };
   }
   if (k === 'send') {

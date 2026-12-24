@@ -38,11 +38,12 @@ async function folder() {
 }
 
 function createWindow() {
+  nativeTheme.themeSource = settings.look || 'dark';
   const dark = nativeTheme.shouldUseDarkColors;
   win = new BrowserWindow({
     width: 1480, height: 920, minWidth: 1100, minHeight: 680,
     title: 'Gadget Cam Studio',
-    backgroundColor: dark ? '#1c1c1e' : '#f5f5f7',
+    backgroundColor: dark ? '#110f0d' : '#f1e9e0',
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f5f5f7' : '#1d1d1f', height: 52 },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false },
@@ -263,6 +264,7 @@ async function cloudDir() {
   const found = await phone.findCloud(); if (found) { settings.cloud = found; saveSettings(); } return found;
 }
 const phoneSay = () => win && win.webContents.send('phone', { task: phoneState.task, items: phoneState.items.slice(-8) });
+ipcMain.handle('setLook', (_, v) => { if (!['system', 'dark', 'light'].includes(v) || v === settings.look) return; settings.look = v; nativeTheme.themeSource = v; saveSettings(); });
 ipcMain.handle('phoneInfo', async () => ({ cloud: await cloudDir(), task: phoneState.task, items: phoneState.items.slice(-8) }));
 ipcMain.handle('phoneRecording', (_, on) => { phoneState.recording = !!on; });
 ipcMain.handle('phoneCancel', () => phone.cancel());

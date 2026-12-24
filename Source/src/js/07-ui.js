@@ -338,16 +338,17 @@ function renderTakes() {
 
 // ---------- settings ----------
 function applyTheme() {
-  const pref = store.get('theme', 'system');
+  const pref = store.get('theme', 'dark');
   const light = pref === 'light' || (pref === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
   document.documentElement.classList.toggle('light', light);
+  if (NATIVE && NATIVE.setLook) NATIVE.setLook(pref);
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
 function renderSettings() {
   const el = $('#v-settings'); el.innerHTML = '';
   const g = h('<div class="set-grid"></div>'); el.appendChild(g);
   const theme = h('<div class="seg"></div>');
-  [['system', 'Match Windows'], ['dark', 'Dark'], ['light', 'Light']].forEach(([k, l]) => { const x = h(`<button class="${store.get('theme', 'system') === k ? 'on' : ''}">${l}</button>`); x.onclick = () => { store.set('theme', k); applyTheme(); renderSettings(); }; theme.appendChild(x); });
+  [['system', 'Match Windows'], ['dark', 'Dark'], ['light', 'Light']].forEach(([k, l]) => { const x = h(`<button class="${store.get('theme', 'dark') === k ? 'on' : ''}">${l}</button>`); x.onclick = () => { store.set('theme', k); applyTheme(); renderSettings(); }; theme.appendChild(x); });
   const proj = h(`<input type="text" maxlength="60" value="${esc(project.name)}" aria-label="Project name">`);
   proj.onchange = () => { project.name = cleanFile(proj.value) || 'Video'; project.take = (Math.max(0, ...takes.all.filter(t => t.project === project.name).map(t => t.n)) || 0) + 1; saveProject(); renderAll(); };
   const fold = h(`<div class="namebox"><input type="text" readonly value="${esc(folder.path || folder.name)}" aria-label="Save folder"><button class="btn">Change</button></div>`);

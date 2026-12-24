@@ -1,7 +1,7 @@
 {
   "name": "gadget-cam-studio",
   "productName": "Gadget Cam Studio",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Record every camera at once, simply.",
   "author": "Gaylon",
   "main": "main.js",

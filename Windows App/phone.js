@@ -30,6 +30,16 @@ module.exports = function phone({ ffmpeg, dataDir, encoders }) {
   let cancelled = false;
 
   // ---------- listen: where he starts and stops talking, how loud, and where the pauses are ----------
+  const LEAD = 2, TAIL = 3;                                         // seconds of quiet that are fine to leave alone
+  // is something being shown on camera while he is quiet? Then it is not dead space.
+  async function busy(file, from, to) {
+    if (to - from < .8) return false;
+    const r = await run(['-ss', from.toFixed(2), '-t', (to - from).toFixed(2), '-i', file, '-an', '-vf', 'fps=5,scale=64:36,format=gray', '-f', 'rawvideo', 'pipe:1'], null, true);
+    if (r.code !== 0) return false;
+    const n = Math.floor(r.out.length / 2304); let hot = 0;
+    for (let f = 1; f < n; f++) { let moved = 0; for (let i = 0; i < 2304; i++) if (Math.abs(r.out[f * 2304 + i] - r.out[(f - 1) * 2304 + i]) > 18) moved++; if (moved > 2304 * .015) hot++; }
+    return n > 1 && hot / (n - 1) > .4;
+  }
   function analyze(pcm, rate, dur) {
     const win = Math.round(rate * .05), n = Math.floor(pcm.length / win), db = new Float32Array(n), peaks = [];
     let mx = 0;
@@ -49,7 +59,10 @@ module.exports = function phone({ ffmpeg, dataDir, encoders }) {
     let b = n - 1; while (b > a && !(talk(b) && hit(Math.max(0, b - 5)))) b--;
     if (a >= n) return res;
     res.quiet = false;
-    res.in = +Math.max(0, a * .05 - .35).toFixed(3); res.out = +Math.min(dur, (b + 1) * .05 + .7).toFixed(3);
+    // where he talks, with room to breathe. The cut itself only happens when the quiet part is long enough to be a problem.
+    res.talk = [+Math.max(0, a * .05 - .5).toFixed(3), +Math.min(dur, (b + 1) * .05 + 1).toFixed(3)];
+    if (a * .05 > LEAD) res.in = res.talk[0];
+    if (dur - (b + 1) * .05 > TAIL) res.out = res.talk[1];
     let e = 0, c = 0; for (let i = a; i <= b; i++) if (talk(i)) { e += Math.pow(10, db[i] / 10); c++; }
     if (c) res.gain = +Core.num(-20 - 10 * Math.log10(e / c), 0, -12, 18).toFixed(1);
     for (let i = a, q = 0; i <= b; i++) { if (talk(i)) { if (q >= 6) res.pauses.push(+((i - q / 2) * .05).toFixed(2)); q = 0; } else q++; }
@@ -108,8 +121,14 @@ module.exports = function phone({ ffmpeg, dataDir, encoders }) {
           done += t.duration;
           if (cancelled) throw new Error('Cancelled');
         }
+        // hands or a product moving on the desk cameras during the quiet part: keep it
+        for (const k of cams.keys()) {
+          if (k === 0) continue; const f = path.join(tmp, `t${i + 1}_c${k}.mp4`);
+          if (an.in > 0 && await busy(f, 0, an.in)) an.in = 0;
+          if (an.out < t.duration && await busy(f, an.out, t.duration)) an.out = t.duration;
+        }
         const names = t.cameras.map(c => c.name);
-        takes.push({ id: 't' + (i + 1), n: t.take, when: t.recorded, dur: t.duration, in: an.in, out: an.out, gain: an.gain, pauses: an.pauses, peaks: an.peaks, cams, cuts: (t.cuts || []).map(c => ({ t: c.at, cam: Math.max(0, names.indexOf(c.camera)) })) });
+        takes.push({ id: 't' + (i + 1), n: t.take, when: t.recorded, dur: t.duration, in: an.in, out: an.out, talk: an.talk || null, gain: an.gain, pauses: an.pauses, peaks: an.peaks, cams, cuts: (t.cuts || []).map(c => ({ t: c.at, cam: Math.max(0, names.indexOf(c.camera)) })) });
         keep.push({ id: 't' + (i + 1), dur: t.duration, cams: t.cameras.map(c => ({ name: c.name, path: c.path, syncMs: c.syncMs || 0, w: c.width, h: c.height, fps: c.fps })) });
       }
       const f0 = src.takes[0].cameras[0], tall = f0.height > f0.width, sq = f0.height === f0.width;

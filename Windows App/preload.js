@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('mcrNative', {
   onTranscribeProgress: cb => ipcRenderer.on('transcribeProgress', (_, p) => cb(p)),
   readText: p => ipcRenderer.invoke('readText', p),
   writeProject: (name, json) => ipcRenderer.invoke('writeProject', name, json),
+  setLook: v => ipcRenderer.invoke('setLook', v),
   phoneInfo: () => ipcRenderer.invoke('phoneInfo'),
   phoneSend: src => ipcRenderer.invoke('phoneSend', src),
   phoneCancel: () => ipcRenderer.invoke('phoneCancel'),
